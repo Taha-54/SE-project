@@ -1,0 +1,230 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  OWNER
+  COOK
+  ADMIN
+}
+
+enum RoomType {
+  SHARED
+  PRIVATE
+  EXECUTIVE
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  ESCALATED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  role         Role      @default(STUDENT)
+  phone        String?
+  fullName     String    @map("full_name")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  hostelsAsOwner    Hostel[]
+  bookings          Booking[]
+  reviews           Review[]
+  complaints        Complaint[]
+  foodProvider      FoodProvider?
+  foodSubscriptions FoodSubscription[]
+  roommatePref      RoommatePreference?
+}
+
+model Hostel {
+  id          String   @id @default(cuid())
+  ownerId     String   @map("owner_id")
+  name        String
+  address     String
+  city        String
+  area        String
+  latitude    Float?
+  longitude   Float?
+  safetyScore String?  @map("safety_score") // SAFE, MODERATE, RISKY
+  isVerified  Boolean  @default(false) @map("is_verified")
+  totalRooms  Int      @default(0) @map("total_rooms")
+  description String?  @db.Text
+  contactWhatsApp String? @map("contact_whatsapp")
+  photos      String[] @default([])
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  owner    User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  rooms    Room[]
+  safety   HostelSafety?
+  bookings Booking[]
+  reviews  Review[]
+  complaints Complaint[]
+
+  @@index([city, area])
+  @@index([safetyScore])
+  @@index([isVerified])
+}
+
+model HostelSafety {
+  id               String   @id @default(cuid())
+  hostelId         String   @unique @map("hostel_id")
+  cctv             Boolean  @default(false)
+  biometric        Boolean  @default(false)
+  femaleOnlyFloors Boolean  @default(false) @map("female_only_floors")
+  securityGuard    Boolean  @default(false) @map("security_guard")
+  emergencyContact Boolean  @default(false) @map("emergency_contact")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  hostel Hostel @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+}
+
+model Room {
+  id            String   @id @default(cuid())
+  hostelId      String   @map("hostel_id")
+  roomType      RoomType @map("room_type")
+  capacity      Int      @default(1)
+  pricePerMonth Int      @map("price_per_month")
+  isAvailable   Boolean  @default(true) @map("is_available")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  hostel   Hostel    @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([hostelId])
+  @@index([roomType])
+  @@index([pricePerMonth])
+}
+
+model Booking {
+  id         String        @id @default(cuid())
+  userId     String        @map("user_id")
+  roomId     String        @map("room_id")
+  hostelId   String        @map("hostel_id")
+  status     BookingStatus @default(PENDING)
+  startDate  DateTime      @map("start_date")
+  endDate    DateTime      @map("end_date")
+  totalAmount Int          @map("total_amount")
+  createdAt  DateTime      @default(now()) @map("created_at")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  room   Room    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  hostel Hostel  @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+  payment Payment?
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  hostelId  String   @map("hostel_id")
+  rating    Int      // 1-5
+  comment   String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hostel Hostel @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, hostelId])
+  @@index([hostelId])
+}
+
+model Complaint {
+  id                   String         @id @default(cuid())
+  userId               String         @map("user_id")
+  hostelId             String         @map("hostel_id")
+  title                String
+  description          String         @db.Text
+  status               ComplaintStatus @default(OPEN)
+  responseTimerStartedAt DateTime?     @map("response_timer_started_at")
+  respondedAt          DateTime?      @map("responded_at")
+  ownerResponse        String?        @map("owner_response") @db.Text
+  createdAt            DateTime       @default(now()) @map("created_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hostel Hostel @relation(fields: [hostelId], references: [id], onDelete: Cascade)
+
+  @@index([hostelId])
+  @@index([status])
+}
+
+model FoodProvider {
+  id             String   @id @default(cuid())
+  userId         String   @unique @map("user_id")
+  name           String
+  address        String
+  city           String
+  area           String
+  latitude       Float?
+  longitude      Float?
+  hygieneScore   Float?   @map("hygiene_score") // 1-5
+  rating         Float?   @default(0)
+  deliveryTiming String?  @map("delivery_timing")
+  description    String?  @db.Text
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptions FoodSubscription[]
+}
+
+model FoodSubscription {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  foodProviderId String   @map("food_provider_id")
+  planType       String   @map("plan_type") // MONTHLY_TIFFIN, etc.
+  startDate      DateTime @map("start_date")
+  endDate        DateTime @map("end_date")
+  monthlyAmount  Int      @map("monthly_amount")
+  status         String   @default("ACTIVE")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  foodProvider FoodProvider @relation(fields: [foodProviderId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([foodProviderId])
+}
+
+model RoommatePreference {
+  id                String   @id @default(cuid())
+  userId            String   @unique @map("user_id")
+  sleepSchedule     String?  @map("sleep_schedule") // EARLY_BIRD, NIGHT_OWL, FLEXIBLE
+  studyHabits       String?  @map("study_habits")   // MORNING, EVENING, FLEXIBLE
+  cleanlinessLevel  String?  @map("cleanliness_level") // LOW, MEDIUM, HIGH
+  acPreference      String?  @map("ac_preference")  // ALWAYS, SOMETIMES, NEVER
+  smokingPreference String?  @map("smoking_preference") // YES, NO, NEUTRAL
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id            String   @id @default(cuid())
+  bookingId     String   @unique @map("booking_id")
+  amount        Int
+  method        String   // JAZZCASH, EASYPAISA, CASH
+  status        String   @default("PENDING") // PENDING, COMPLETED, FAILED
+  transactionId String?  @map("transaction_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
