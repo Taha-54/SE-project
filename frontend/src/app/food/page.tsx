@@ -14,7 +14,6 @@ type FoodProvider = {
   deliveryTiming: string | null;
   description: string | null;
 };
-
 export default function FoodPage() {
   const [providers, setProviders] = useState<FoodProvider[]>([]);
   const [loading, setLoading] = useState(true);
